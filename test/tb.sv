@@ -1,8 +1,8 @@
 `default_nettype none
 `timescale 1ns / 1ps
 
-/* This testbench just instantiates the module and makes some convenient wires
-   that can be driven / tested by the cocotb test.py.
+/* This testbench instantiates the Tiny Tapeout wrapper and exposes the pins
+   driven by cocotb in test.py.
 */
 module tb ();
 
@@ -14,21 +14,23 @@ module tb ();
   end
 
   // Wire up the inputs and outputs:
-  reg clk;
-  reg rst_n;
-  reg ena;
-  reg [7:0] ui_in;
-  reg [7:0] uio_in;
-  wire [7:0] uo_out;
-  wire [7:0] uio_out;
-  wire [7:0] uio_oe;
+  logic clk;
+  logic rst_n;
+  logic ena;
+  logic [7:0] ui_in;
+  logic [7:0] uio_in;
+  logic [7:0] uo_out;
+  logic [7:0] uio_out;
+  logic [7:0] uio_oe;
+`ifndef GL_TEST
+  logic [30:0] wtf_constant;
+`endif
 `ifdef GL_TEST
   wire VPWR = 1'b1;
   wire VGND = 1'b0;
 `endif
 
-  // Replace tt_um_example with your module name:
-  tt_um_example user_project (
+  tt_um_pisa user_project (
 
       // Include power ports for the Gate Level test:
 `ifdef GL_TEST
@@ -45,5 +47,9 @@ module tb ();
       .clk    (clk),      // clock
       .rst_n  (rst_n)     // not reset
   );
+
+`ifndef GL_TEST
+  assign wtf_constant = user_project.WTF;
+`endif
 
 endmodule

@@ -6,7 +6,9 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v
+GATE_NETLIST = $(PWD)/gate_level_netlist.v
+GATES ?= $(if $(wildcard $(GATE_NETLIST)),yes,no)
+PROJECT_SOURCES = top.sv fp32_mul.sv fp32_sub.sv
 
 ifneq ($(GATES),yes)
 
@@ -27,19 +29,30 @@ VERILOG_SOURCES += $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilo
 VERILOG_SOURCES += $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/gf180mcu_fd_sc_mcu7t5v0.v
 
 # this gets copied in by the GDS action workflow
-VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
+VERILOG_SOURCES += $(GATE_NETLIST)
 
 endif
 
 # Allow sharing configuration between design and testbench via `include`:
 COMPILE_ARGS 		+= -I$(SRC_DIR)
+COMPILE_ARGS 		+= -g2012
 
 # Include the testbench sources:
-VERILOG_SOURCES += $(PWD)/tb.v
+VERILOG_SOURCES += $(PWD)/tb.sv
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
 COCOTB_TEST_MODULES = test
 
+.DEFAULT_GOAL := sim
+
+SWEEP_POINTS ?= 2048
+SWEEP_DIR ?= $(PWD)/sweep_results
+
+.PHONY: sweep
+sweep:
+	rm -f results.xml
+	$(MAKE) COCOTB_TEST_MODULES=sweep SWEEP_POINTS=$(SWEEP_POINTS) SWEEP_DIR=$(SWEEP_DIR) results.xml
+
 # include cocotb's make rules to take care of the simulator setup
-include $(shell cocotb-config --makefiles)/Makefile.sim
+include $(shell python3 -m cocotb_tools.config --makefiles)/Makefile.sim
