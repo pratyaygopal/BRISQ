@@ -12,7 +12,7 @@ UIO_OUTPUT_DONE = 0x40
 UIO_STATUS_MASK = UIO_OUTPUT_ACTIVE | UIO_OUTPUT_DONE
 
 def configured_precision_bits():
-    precision_override = os.getenv("PISA_PRECISION_BITS")
+    precision_override = os.getenv("BRISQ_PRECISION_BITS")
     if precision_override is not None:
         return int(precision_override)
 
@@ -57,7 +57,7 @@ def wtf_constant(dut):
             top_file.read(),
         )
     if not match:
-        raise RuntimeError("Could not find tt_um_pisa.WTF localparam")
+        raise RuntimeError("Could not find tt_um_brisq.WTF localparam")
     return parse_sv_int_literal(match.group(1)) & 0x7FFFFFFF
 
 def bits_to_float(value):

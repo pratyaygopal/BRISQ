@@ -110,7 +110,7 @@ def plot_rows(rows, path):
     axes[1].set_ylabel("percent error")
     axes[1].grid(True, which="both", alpha=0.25)
 
-    figure.suptitle("PISA Fast Inverse Square Root Sweep")
+    figure.suptitle("BRISQ Fast Inverse Square Root Sweep")
     figure.tight_layout()
     figure.savefig(path, dpi=160)
     plt.close(figure)

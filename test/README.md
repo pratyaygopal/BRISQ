@@ -1,36 +1,85 @@
-# Sample testbench for a Tiny Tapeout project
+# BRISQ Testbench
 
-This is a sample testbench for a Tiny Tapeout project. It uses [cocotb](https://docs.cocotb.org/en/stable/) to drive the DUT and check the outputs.
-See below to get started or for more information, check the [website](https://tinytapeout.com/hdl/testing/).
+This directory contains the cocotb tests for the `tt_um_brisq` Tiny Tapeout
+design.
 
-## Setting up
+## Files
 
-1. Edit [Makefile](Makefile) and modify `VERILOG_SOURCES` to point to your SystemVerilog files.
-2. Edit [tb.sv](tb.sv) and instantiate your module name.
+```text
+tb.sv              SystemVerilog wrapper that instantiates tt_um_brisq
+test.py            Self-checking vector test
+sweep.py           Positive-normal accuracy sweep and plot generator
+float_vectors.txt  Hex FP32 vectors used by test.py
+Makefile           cocotb/Icarus simulation flow
+```
 
-## How to run
+The RTL vector test drives the byte-serial interface, checks the output status
+bits, and compares each result with a Python model of the same approximate
+datapath. The Python model reads the RTL `WTF` seed localparam through the
+testbench, so changing the seed constant in `src/top.sv` updates the expected
+values automatically.
 
-To run the RTL simulation:
+## Setup
+
+Install the Python dependencies once:
+
+```sh
+python3 -m pip install -r requirements.txt
+```
+
+The default simulator is Icarus Verilog:
+
+```sh
+SIM=icarus
+```
+
+## Run the RTL Vector Test
 
 ```sh
 make -B
 ```
 
-To sweep the accelerator over a broad positive FP32 range and generate a CSV
-plus plot:
+The test reads `float_vectors.txt`, sends each operand most-significant byte
+first, and expects four output bytes most-significant byte first. It also checks
+that:
+
+- `uio_out[7]` is high while output bytes are valid
+- `uio_out[6]` is high on the final output byte
+- `uio_oe[7:6]` marks both status pins as outputs
+
+## Run the Sweep
 
 ```sh
 make sweep
 ```
 
-The sweep writes `sweep_results/isqrt_sweep.csv` and
-`sweep_results/isqrt_sweep.png`. You can increase the number of samples with:
+The sweep generates positive normal FP32 inputs across a broad logarithmic range
+and writes:
+
+```text
+sweep_results/isqrt_sweep.csv
+sweep_results/isqrt_sweep.png
+```
+
+Increase the number of sweep points with:
 
 ```sh
 make sweep SWEEP_POINTS=4096
 ```
 
-To run gatelevel simulation, first harden your project and copy `../runs/wokwi/results/final/verilog/gl/{your_module_name}.v` to `gate_level_netlist.v`.
+Write sweep artifacts somewhere else with:
+
+```sh
+make sweep SWEEP_DIR=/tmp/brisq_sweep
+```
+
+## Gate-Level Simulation
+
+After hardening, copy the generated gate-level netlist to:
+
+```text
+test/gate_level_netlist.v
+```
 
 Then run:
 
@@ -38,33 +87,32 @@ Then run:
 make -B GATES=yes
 ```
 
-The Tiny Tapeout GL action copies the generated netlist to
-`gate_level_netlist.v`, runs `make clean GATES=yes`, and then runs plain
-`make`. The Makefile auto-selects gate-level mode when that netlist file is
-present, so this local command is equivalent after the netlist has been copied:
+The Makefile also auto-selects gate-level mode when `gate_level_netlist.v` is
+present, matching the Tiny Tapeout GitHub Action flow.
 
-```sh
-make -B
+## Waveforms
+
+By default the testbench writes:
+
+```text
+tb.fst
 ```
 
-If you wish to save the waveform in VCD format instead of FST format, edit tb.sv to use `$dumpfile("tb.vcd");` and then run:
-
-```sh
-make -B FST=
-```
-
-This will generate `tb.vcd` instead of `tb.fst`.
-
-## How to view the waveform file
-
-Using GTKWave
+Open it with GTKWave:
 
 ```sh
 gtkwave tb.fst tb.gtkw
 ```
 
-Using Surfer
+or with Surfer:
 
 ```sh
 surfer tb.fst
+```
+
+To write a VCD instead, change the `$dumpfile` name in `tb.sv` to `tb.vcd` and
+disable FST output in the simulator flow:
+
+```sh
+make -B FST=
 ```

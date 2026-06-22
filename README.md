@@ -1,42 +1,144 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# BRISQ
 
-- [Read the documentation for project](docs/info.md)
+BRISQ is a Tiny Tapeout SystemVerilog project that computes an approximate
+single-precision inverse square root, `1 / sqrt(x)`, using a compact folded
+datapath. The top-level module is `tt_um_brisq`.
 
-## What is Tiny Tapeout?
+The design accepts one IEEE-754 binary32 value over an 8-bit byte-serial input
+bus and returns one binary32 result over an 8-bit byte-serial output bus.
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+## How It Works
 
-To learn more and get started, visit https://tinytapeout.com.
+The accelerator implements one Newton-Raphson refinement:
 
-## Set up your Verilog project
+```text
+y1 = y0 * (1.5 - 0.5 * x * y0 * y0)
+```
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+The initial estimate `y0` is generated with a Quake-style integer seed:
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+```systemverilog
+seed_y0 = WTF - {1'b0, shift_in_reg[30:1]}
+```
 
-## Enable GitHub actions to build the results page
+`WTF` is a localparam in `src/top.sv` and is currently `31'h5F3759DF`.
+The testbench reads that constant from the RTL so expected values stay aligned
+if the seed is changed.
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+To fit in a small Tiny Tapeout tile, the datapath reuses:
 
-## Resources
+- one truncated FP32-style multiplier in `src/fp32_mul.sv`
+- one fixed-point subtractor for the `1.5 - b` Newton term in `src/fp32_sub.sv`
+- one FSM in `src/top.sv` for receive, compute, and transmit states
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+This is an area-oriented approximation. The arithmetic keeps the high
+`PRECISION_BITS` fraction bits, defaults to 11 precision bits, and does not
+implement a full IEEE-754 rounding-mode FPU.
 
-## What next?
+## I/O Protocol
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+All input and output values are transferred most-significant byte first.
+
+| Signal | Direction | Description |
+| --- | --- | --- |
+| `ui_in[7:0]` | input | Input byte for the 32-bit FP32 operand |
+| `uio_in[0]` | input | Assert for one clock when `ui_in[7:0]` contains a valid byte |
+| `uo_out[7:0]` | output | Output byte for the 32-bit FP32 result |
+| `uio_out[7]` | output | Output byte valid |
+| `uio_out[6]` | output | Final output byte of the transaction |
+| `uio[5:1]` | input/unused | Unused |
+
+Input transaction:
+
+1. After reset, drive byte 3 of the operand, bits `[31:24]`, on `ui_in[7:0]`
+   and assert `uio_in[0]`.
+2. Repeat for bytes `[23:16]`, `[15:8]`, and `[7:0]`.
+3. `uio_in[0]` may be deasserted to pause between input bytes.
+4. After the fourth byte is accepted, the design computes for four clocks.
+
+Output transaction:
+
+1. When `uio_out[7]` is high, sample `uo_out[7:0]`.
+2. Four output bytes are produced most-significant byte first.
+3. `uio_out[6]` is high with the fourth output byte.
+
+## Special Cases
+
+The top-level handles common FP32 special cases before selecting the datapath
+result:
+
+| Input class | Output |
+| --- | --- |
+| zero or subnormal | `+inf` |
+| negative value | quiet NaN |
+| `+inf` | `+0.0` |
+| NaN | quiet NaN |
+
+## Repository Layout
+
+```text
+src/top.sv       Tiny Tapeout wrapper, SerDes, FSM, seed, special cases
+src/fp32_mul.sv  Truncated positive-magnitude FP32-style multiplier
+src/fp32_sub.sv  Parametric subtractor for the 1.5 Newton correction term
+test/tb.sv       SystemVerilog cocotb wrapper
+test/test.py     Self-checking vector test
+test/sweep.py    Accuracy sweep that writes CSV and plot artifacts
+```
+
+## Testing
+
+Install the Python test dependencies once:
+
+```sh
+cd test
+python3 -m pip install -r requirements.txt
+```
+
+Run the RTL vector test:
+
+```sh
+cd test
+make -B
+```
+
+Run the positive-normal sweep and generate `sweep_results/isqrt_sweep.csv` plus
+`sweep_results/isqrt_sweep.png`:
+
+```sh
+cd test
+make sweep
+```
+
+Increase the sweep size with:
+
+```sh
+cd test
+make sweep SWEEP_POINTS=4096
+```
+
+Run a gate-level simulation after hardening by copying the generated gate-level
+netlist to `test/gate_level_netlist.v`:
+
+```sh
+cd test
+make -B GATES=yes
+```
+
+The testbench writes `test/tb.fst`. Open it with GTKWave or Surfer:
+
+```sh
+gtkwave test/tb.fst test/tb.gtkw
+surfer test/tb.fst
+```
+
+## References
+
+- I was inspired by this video that I saw on youtube: https://www.youtube.com/watch?v=p8u_k2LIZyo
+- More info on the algorithm: https://en.wikipedia.org/wiki/Fast_inverse_square_root
+
+## Tiny Tapeout
+
+Project metadata and pin names are in `info.yaml`. The generated datasheet text
+is in `docs/info.md`.

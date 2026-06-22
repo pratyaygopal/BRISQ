@@ -4,7 +4,7 @@
  * Note that PRECISION_BITS ranges from 8 to 23
  */
 
-module tt_um_pisa #(
+module tt_um_brisq #(
     parameter PRECISION_BITS = 11
 ) (
     input  logic [7:0] ui_in,
