@@ -1,6 +1,6 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# BRISQ
+# BRISQ: Binary Reduced Inverse SQrt
 
 BRISQ is a Tiny Tapeout SystemVerilog project that computes an approximate
 single-precision inverse square root, `1 / sqrt(x)`, using a compact folded
